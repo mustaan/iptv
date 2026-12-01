@@ -1,0 +1,2 @@
+# Pastikan playlist M3U dikirim dengan MIME type yang dikenal banyak pemutar IPTV.
+AddType application/vnd.apple.mpegurl .m3u .m3u8

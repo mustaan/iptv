@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="theme-color" content="#080b14">
+<title>EBE TV - STB</title>
+<script src="hls-legacy.min.js"></script>
+<style>
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; padding:0; background:#080b14; color:#eaf7ff; font-family:sans-serif; }
+  body { font-size:19px; }
+  .wrap { max-width:1320px; margin:0 auto; padding:12px; }
+  header { display:flex; align-items:baseline; gap:18px; margin-bottom:10px; }
+  .brand { font-size:28px; font-weight:bold; color:#00f0ff; letter-spacing:2px; margin-right:18px; }
+  .meta { font-size:17px; color:#9fb6c9; }
+  .layout { display:flex; flex-direction:row; align-items:flex-start; }
+  .sidebar { display:flex; flex-direction:column; flex:0 0 320px; width:320px; height:calc(100vh - 78px); background:rgba(13,20,36,.85); border:1px solid rgba(0,240,255,.22); border-radius:12px; padding:10px; }
+  .side-title { font-size:16px; color:#00f0ff; letter-spacing:1px; margin-bottom:8px; font-weight:bold; }
+  .list { flex:1; overflow:auto; display:flex; flex-direction:column; scrollbar-color:#00f0ff transparent; }
+  button, a.btn { font:inherit; font-size:17px; padding:10px 14px; border:2px solid #00f0ff; border-radius:10px; background:rgba(0,240,255,.10); color:#dffaff; text-decoration:none; cursor:pointer; outline:none; }
+  button:focus, a.btn:focus { outline:4px solid #ff35d3; outline-offset:2px; background:rgba(0,240,255,.28); }
+  button:active { background:rgba(0,240,255,.4); }
+  button.ch { display:flex; align-items:center; width:100%; margin-bottom:6px; padding:7px; border:2px solid rgba(0,240,255,.22); background:rgba(255,255,255,.04); text-align:left; min-height:62px; }
+  button.ch.active { border-color:#42ffab; color:#42ffab; background:rgba(66,255,171,.12); box-shadow:0 0 14px rgba(66,255,171,.25); }
+  button.ch img.logo, .placeholder { width:82px; height:46px; flex:0 0 82px; object-fit:contain; border-radius:7px; background:#0a0f1c; }
+  .placeholder { display:grid; place-items:center; color:#ff35d3; font:700 20px sans-serif; }
+  .ch .name { flex:1; min-width:0; margin:0 10px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ch .arrow { flex:0 0 auto; color:#42ffab; font-size:15px; }
+  .message { padding:18px 10px; text-align:center; color:#91a3b4; font-size:16px; }
+  .main { flex:1 1 auto; min-width:0; margin-left:14px; }
+  /* Wadah video sengaja polos: tanpa border-radius dan tanpa overflow:hidden.
+     Di Chrome Android / WebView lama, klip membulat pada wadah membuat
+     lapisan video tampil hitam (audio jalan, gambar tidak). */
+  .stage { position:relative; background:#000; border:1px solid rgba(0,240,255,.25); }
+  video { display:block; width:100%; height:auto; max-height:60vh; background:#000; object-fit:contain; }
+  .msg { position:absolute; left:0; right:0; bottom:0; padding:10px 14px; background:rgba(0,0,0,.72); color:#ff9bb5; font-size:17px; min-height:0; }
+  .msg:empty { display:none; }
+  .bar { display:flex; align-items:center; flex-wrap:wrap; margin:10px 0; }
+  .bar button { margin-right:8px; margin-bottom:6px; }
+  .bar .now { flex:1 1 100%; font-size:19px; color:#42ffab; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  input { width:100%; font:inherit; font-size:18px; padding:11px 12px; border:2px solid rgba(0,240,255,.5); border-radius:10px; background:#0d1424; color:#fff; outline:none; }
+  input:focus { border-color:#00f0ff; }
+  .iptv { display:flex; align-items:center; flex-wrap:wrap; }
+  .iptv input { flex:1 1 320px; min-width:220px; margin-right:8px; }
+  .iptv button { margin-right:8px; }
+  .iptv details { flex:1 1 100%; color:#00f0ff; font-size:16px; }
+  .iptv details input { margin-top:8px; }
+  body.theater .wrap { padding:0; max-width:none; }
+  body.theater header, body.theater .sidebar, body.theater .bar, body.theater .iptv { display:none; }
+  body.theater .layout { display:block; }
+  body.theater .main { margin:0; }
+  body.theater .stage { border:0; border-radius:0; height:100vh; }
+  body.theater video { width:100vw; height:100vh; max-height:none; object-fit:contain; }
+
+  /* Layar sempit (HP/tablet kecil): pemutar di atas selebar layar,
+     daftar saluran di bawah. Sebelumnya sidebar 320px membuat pemutar
+     terhimpit sampai gambarnya tidak terlihat. */
+  @media (max-width: 900px) {
+    .wrap { padding:8px; }
+    .layout { flex-direction:column; }
+    .main { width:100%; margin-left:0; order:-1; }
+    /* Tetap tanpa border-radius: sudut membulat memotong gambar video. */
+    .stage video { max-height:38vh; }
+    .sidebar { width:100%; flex:0 0 auto; height:auto; max-height:42vh; margin-top:10px; }
+    header { margin-bottom:6px; }
+    .brand { font-size:24px; }
+  }
+  #diag { display:none; position:fixed; left:8px; top:8px; z-index:99; max-width:90%; padding:6px 8px; border-radius:6px; background:rgba(0,0,0,.78); color:#42ffab; font:600 12px/1.4 monospace; white-space:pre-line; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">EBE TV</div>
+    <div class="meta" id="meta">Memuat daftar saluran...</div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="side-title">DAFTAR SALURAN</div>
+      <div class="list" id="list"><div class="message">Mengambil playlist...</div></div>
+    </aside>
+
+    <section class="main">
+      <div class="stage">
+        <video id="v" autoplay controls playsinline webkit-playsinline></video>
+        <div class="msg" id="msg"></div>
+      </div>
+
+      <div class="bar">
+        <button type="button" id="replay">&#9654; Putar</button>
+        <button type="button" id="prev">&#9664; Sebelumnya</button>
+        <button type="button" id="next">Berikutnya &#9654;</button>
+        <button type="button" id="settings">&#9881; Settings</button>
+        <button type="button" id="reload">&#8635; Muat ulang</button>
+        <span class="now" id="now">Belum ada saluran</span>
+      </div>
+
+      <div class="iptv">
+        <input id="iptvUrl" type="url" placeholder="URL IPTV — playlist .m3u atau stream .m3u8" autocomplete="off">
+        <button type="button" id="iptvLoad">Muat &amp; Putar</button>
+        <button type="button" id="iptvClear">Kembalikan</button>
+        <details id="iptvAdvanced">
+          <summary>Opsi lanjutan (User-Agent / Referer)</summary>
+          <input id="iptvUa" type="text" placeholder="User-Agent (opsional)" autocomplete="off">
+          <input id="iptvRef" type="text" placeholder="Referer (opsional)" autocomplete="off">
+        </details>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div id="diag"></div>
+<script>
+(function () {
+  var DEFAULT_PLAYLIST = 'https://raw.githubusercontent.com/mustaan/ebestore/refs/heads/main/ebetv-baru.m3u';
+  var STB_KEY = 'stb-iptv-channels';
+  var SRC_KEY = 'stb-iptv-source';
+  var v = document.getElementById('v');
+  var msg = document.getElementById('msg');
+  var meta = document.getElementById('meta');
+  var now = document.getElementById('now');
+  var list = document.getElementById('list');
+  var channels = [];
+  var current = 0;
+  var watchdog = null;
+  var started = false;
+  var hls = null;
+  var hlsRetry = 0;
+  var nativeHls = v.canPlayType('application/vnd.apple.mpegurl') !== '';
+  var customSourceUrl = '';
+
+  function setMsg(text) { msg.textContent = text ? '' + text : ''; }
+  function stopWatch() { if (watchdog) { clearTimeout(watchdog); watchdog = null; } }
+
+  function setInputFocus(value) {
+    window.__iptvInputFocused = value;
+    if (window.Android && Android.setInputFocus) {
+      try { Android.setInputFocus(value); } catch (e) {}
+    }
+  }
+
+  ['iptvUrl', 'iptvUa', 'iptvRef'].forEach(function (id) {
+    var el = document.getElementById(id);
+    el.addEventListener('focus', function () { setInputFocus(true); });
+    el.addEventListener('blur', function () { setInputFocus(false); });
+  });
+
+  function focusPlay() {
+    try {
+      document.getElementById('replay').focus();
+      window.scrollTo(0, 0);
+    } catch (e) {}
+  }
+
+  function cleanUrl(value) {
+    return String(value || '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
+  }
+
+  function splitInlineOptions(url) {
+    var pipe = url.indexOf('|');
+    if (pipe < 0) return { u: url, ua: '', ref: '' };
+    var ua = '', ref = '';
+    url.slice(pipe + 1).split('&').forEach(function (pair) {
+      var eq = pair.indexOf('=');
+      if (eq < 0) return;
+      var key = pair.slice(0, eq).toLowerCase();
+      var val = pair.slice(eq + 1);
+      if (key === 'user-agent' || key === 'ua') ua = val;
+      if (key === 'referrer' || key === 'referer' || key === 'ref') ref = val;
+    });
+    return { u: url.slice(0, pipe), ua: ua, ref: ref };
+  }
+
+  function parseM3U(text) {
+    if (!/[\r\n]/.test(text)) {
+      text = text.replace(/\s+(#EXT(?:INF|VLCOPT|M3U):)/g, '\n$1')
+                 .replace(/(#EXTINF:[^,]*,[^#]*?)\s+(https?:\/\/)/g, '$1\n$2');
+    }
+    var rows = text.replace(/\r/g, '').split('\n');
+    var result = [], info = null, opts = {};
+    for (var i = 0; i < rows.length; i++) {
+      var line = rows[i].trim();
+      if (line.indexOf('#EXTINF:') === 0) {
+        var comma = line.indexOf(',');
+        var attrs = line.match(/([\w-]+)="([^"]*)"/g) || [];
+        var data = {};
+        attrs.forEach(function (pair) {
+          var m = pair.match(/^([\w-]+)="([^"]*)"$/);
+          if (m) data[m[1]] = m[2];
+        });
+        info = {
+          n: (comma >= 0 ? line.slice(comma + 1) : data['tvg-name']) || 'Tanpa nama',
+          logo: data['tvg-logo'] || ''
+        };
+        opts = {};
+      } else if (line.indexOf('#EXTVLCOPT:') === 0) {
+        var option = line.slice(11), eq = option.indexOf('=');
+        if (eq > 0) opts[option.slice(0, eq).toLowerCase()] = option.slice(eq + 1);
+      } else if (line && line.charAt(0) !== '#' && info) {
+        var inline = splitInlineOptions(cleanUrl(line));
+        result.push({
+          n: info.n,
+          u: inline.u,
+          ua: inline.ua || opts['http-user-agent'] || '',
+          ref: inline.ref || opts['http-referrer'] || opts['http-referer'] || '',
+          logo: info.logo || ''
+        });
+        info = null;
+        opts = {};
+      }
+    }
+    return result;
+  }
+
+  function fetchText(url) {
+    return new Promise(function (resolve, reject) {
+      var xhr = new XMLHttpRequest();
+      xhr.open('GET', url, true);
+      xhr.onreadystatechange = function () {
+        if (xhr.readyState !== 4) return;
+        if (xhr.status >= 200 && xhr.status < 300) resolve(xhr.responseText);
+        else reject(new Error('HTTP ' + xhr.status));
+      };
+      xhr.onerror = function () { reject(new Error('jaringan gagal')); };
+      xhr.send();
+    });
+  }
+
+  function proxyUrl(url, ua, ref) {
+    var out = 'stream-proxy.php?url=' + encodeURIComponent(url);
+    if (ua) out += '&ua=' + encodeURIComponent(ua);
+    if (ref) out += '&ref=' + encodeURIComponent(ref);
+    return out;
+  }
+
+  function fetchPlaylist(url, ua, ref) {
+    return fetchText(url).then(function (text) {
+      if (!/^\s*#EXTM3U/.test(text)) throw new Error('bukan playlist M3U');
+      return text;
+    }).catch(function (directError) {
+      return fetchText(proxyUrl(url, ua, ref)).then(function (text) {
+        if (!/^\s*#EXTM3U/.test(text)) throw new Error('bukan playlist M3U');
+        return text;
+      }).catch(function (e) {
+        throw new Error((e.message || e) + ' (' + (directError.message || directError) + ')');
+      });
+    });
+  }
+
+  function saveIptv() {
+    try {
+      localStorage.setItem(STB_KEY, JSON.stringify(channels.slice(0, 1000)));
+      localStorage.setItem(SRC_KEY, customSourceUrl);
+    } catch (e) {}
+  }
+
+  function restoreIptv() {
+    try {
+      var raw = localStorage.getItem(STB_KEY);
+      if (!raw) return false;
+      var arr = JSON.parse(raw);
+      if (!Array.isArray(arr) || !arr.length) return false;
+      for (var i = 0; i < arr.length; i++) {
+        if (!arr[i] || typeof arr[i].u !== 'string' || !/^https?:\/\//i.test(arr[i].u)) return false;
+      }
+      channels = arr.slice(0, 1000);
+      customSourceUrl = localStorage.getItem(SRC_KEY) || '';
+      return true;
+    } catch (e) { return false; }
+  }
+
+  function applyPlaylist(text, sourceUrl, announce) {
+    var parsed = parseM3U(text).slice(0, 1000);
+    if (!parsed.length) throw new Error('playlist tidak memuat saluran');
+    channels = parsed;
+    current = 0;
+    customSourceUrl = sourceUrl;
+    saveIptv();
+    setMsg('');
+    render();
+    play(0);
+    if (announce) setMsg('');
+  }
+
+  function loadDefaultPlaylist() {
+    setMsg('Memuat playlist...');
+    fetchPlaylist(DEFAULT_PLAYLIST, '', '').then(function (text) {
+      applyPlaylist(text, DEFAULT_PLAYLIST, false);
+    }).catch(function (e) {
+      if (restoreIptv()) {
+        render();
+        play(0);
+        setMsg('Playlist gagal — memakai saluran tersimpan');
+      } else {
+        meta.textContent = 'Playlist gagal dimuat';
+        list.innerHTML = '<div class="message">Gagal memuat playlist: ' +
+          String(e.message || e).replace(/[<>&]/g, '') + '</div>';
+        setMsg('Gagal memuat playlist');
+      }
+    });
+  }
+
+  function loadIptv() {
+    var raw = document.getElementById('iptvUrl').value;
+    var inline = splitInlineOptions(cleanUrl(raw));
+    var url = inline.u;
+    var ua = inline.ua || document.getElementById('iptvUa').value.trim();
+    var ref = inline.ref || document.getElementById('iptvRef').value.trim();
+    if (!/^https?:\/\/[^\s]+$/i.test(url)) {
+      setMsg('URL tidak valid — gunakan http:// atau https://');
+      return;
+    }
+    setMsg('Memuat...');
+    if (/\.m3u(?:$|\?)/i.test(url)) {
+      fetchPlaylist(url, ua, ref).then(function (text) {
+        applyPlaylist(text, url, true);
+      }).catch(function (e) {
+        setMsg('Gagal memuat playlist: ' + (e.message || e));
+      });
+      return;
+    }
+    var name = (url.match(/^https?:\/\/([^\/]+)/i) || [null, 'IPTV'])[1];
+    channels = [{ n: name, u: url, ua: ua, ref: ref, logo: '' }];
+    current = 0;
+    customSourceUrl = '';
+    saveIptv();
+    setMsg('');
+    render();
+    play(0);
+  }
+
+  function clearIptv() {
+    try {
+      localStorage.removeItem(STB_KEY);
+      localStorage.removeItem(SRC_KEY);
+    } catch (e) {}
+    channels = [];
+    customSourceUrl = '';
+    current = 0;
+    document.getElementById('iptvUrl').value = '';
+    document.getElementById('iptvUa').value = '';
+    document.getElementById('iptvRef').value = '';
+    render();
+    setMsg('Daftar kustom dikosongkan — memuat playlist utama');
+    loadDefaultPlaylist();
+  }
+
+  function needProxy(ch) {
+    return /^http:\/\//i.test(ch.u) || !!ch.ua || !!ch.ref;
+  }
+
+  function streamUrl(ch) {
+    if (!needProxy(ch)) return ch.u;
+    var url = 'stream-proxy.php?url=' + encodeURIComponent(ch.u);
+    if (ch.ua) url += '&ua=' + encodeURIComponent(ch.ua);
+    if (ch.ref) url += '&ref=' + encodeURIComponent(ch.ref);
+    return url;
+  }
+
+  function setTheaterState(on) {
+    document.body.className = on ? 'theater' : '';
+    if (window.Android && Android.setTheater) {
+      try { Android.setTheater(on); } catch (e) {}
+    }
+    if (!on) focusPlay();
+  }
+
+  function enterFullscreen() {
+    setTheaterState(true);
+  }
+
+  window.exitTheater = function () { setTheaterState(false); };
+
+  function markActive() {
+    var nodes = list.getElementsByTagName('button');
+    for (var i = 0; i < nodes.length; i++) {
+      var idx = parseInt(nodes[i].getAttribute('data-i'), 10);
+      nodes[i].className = (idx === current) ? 'ch active' : 'ch';
+    }
+  }
+
+  function failPlayback(reason) {
+    if (!channels.length) return;
+    stopWatch();
+    var shown = channels;
+    if (!shown.length) return;
+    var index = -1;
+    for (var j = 0; j < shown.length; j++) {
+      if (shown[j].u === channels[current].u) { index = j; break; }
+    }
+    index = index < 0 ? 0 : (index + 1) % shown.length;
+    var next = shown[index];
+    play(index);
+    now.textContent = reason + ' → ' + next.n;
+  }
+
+  function armWatchdog(token) {
+    stopWatch();
+    watchdog = setTimeout(function () {
+      // Autoplay tertahan bukan salah stream: jangan pindah saluran.
+      if (token === activeToken && !started) {
+        setMsg('Tekan OK untuk memutar — panah ◀ ▶ ganti saluran');
+        focusPlay();
+      }
+    }, 10000);
+  }
+
+  var activeToken = 0;
+
+  function play(i) {
+    if (!channels.length) return;
+    current = (i + channels.length) % channels.length;
+    var ch = channels[current];
+    activeToken++;
+    var token = activeToken;
+    started = false;
+    hlsRetry = 0;
+    stopWatch();
+    if (hls) { hls.destroy(); hls = null; }
+    now.textContent = '' + (current + 1) + '/' + channels.length + ' — ' + ch.n;
+    setMsg('');
+    var src = streamUrl(ch);
+    var isHls = /\.m3u8(?:$|\?)/i.test(ch.u);
+    if (isHls && window.Hls && Hls.isSupported()) {
+      hls = new Hls({
+        enableWorker: true,
+        lowLatencyMode: false,
+        manifestLoadingTimeOut: 20000,
+        levelLoadingTimeOut: 20000,
+        fragLoadingTimeOut: 25000,
+        maxBufferLength: 20
+      });
+      hls.loadSource(src);
+      hls.attachMedia(v);
+      armWatchdog(token);
+      hls.on(Hls.Events.MANIFEST_PARSED, function () { try { v.play(); } catch (e) {} });
+      hls.on(Hls.Events.ERROR, function (_, data) {
+        if (!data.fatal || token !== activeToken) return;
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR && hlsRetry < 2) {
+          hlsRetry++;
+          setMsg('Mencoba menyambung kembali...');
+          hls.startLoad();
+        } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR && hlsRetry < 3) {
+          hlsRetry++;
+          hls.recoverMediaError();
+        } else {
+          if (hls) { hls.destroy(); hls = null; }
+          failPlayback('Stream gagal');
+        }
+      });
+    } else {
+      v.src = src;
+      try { v.play(); } catch (e) {}
+      armWatchdog(token);
+    }
+    markActive();
+  }
+
+  function render() {
+    list.innerHTML = '';
+    if (!channels.length) {
+      list.innerHTML = '<div class="message">Belum ada saluran.</div>';
+      return;
+    }
+    var frag = document.createDocumentFragment();
+    for (var i = 0; i < channels.length; i++) {
+      var ch = channels[i];
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = (i === current) ? 'ch active' : 'ch';
+      b.setAttribute('data-i', '' + i);
+      var logo = document.createElement(ch.logo ? 'img' : 'span');
+      if (ch.logo) {
+        logo.className = 'logo';
+        logo.src = ch.logo;
+        logo.alt = '';
+        logo.loading = 'lazy';
+        logo.onerror = function () {
+          var ph = document.createElement('span');
+          ph.className = 'placeholder';
+          ph.textContent = (this.getAttribute('data-initial') || '?').toUpperCase();
+          this.parentNode.replaceChild(ph, this);
+        };
+        logo.setAttribute('data-initial', (ch.n.charAt(0) || '?'));
+      } else {
+        logo.className = 'placeholder';
+        logo.textContent = (ch.n.charAt(0) || '?').toUpperCase();
+      }
+      var name = document.createElement('span');
+      name.className = 'name';
+      name.textContent = ch.n;
+      var arrow = document.createElement('span');
+      arrow.className = 'arrow';
+      arrow.textContent = '\u25B6';
+      b.appendChild(logo);
+      b.appendChild(name);
+      b.appendChild(arrow);
+      (function (idx) { b.onclick = function () { play(idx); }; })(i);
+      frag.appendChild(b);
+    }
+    list.appendChild(frag);
+    meta.textContent = channels.length + ' saluran';
+  }
+
+  window.changeChannel = function (delta) {
+    if (!channels.length) return;
+    play(current + delta);
+  };
+
+  document.addEventListener('keydown', function (e) {
+    if (window.__iptvInputFocused) return;
+    var k = e.keyCode || e.which;
+    if (k === 39 || e.key === 'ArrowRight') { e.preventDefault(); window.changeChannel(1); }
+    else if (k === 37 || e.key === 'ArrowLeft') { e.preventDefault(); window.changeChannel(-1); }
+  });
+
+  v.addEventListener('playing', function () {
+    started = true;
+    stopWatch();
+    setMsg('');
+    enterFullscreen();
+  });
+
+  v.addEventListener('webkitendfullscreen', function () { window.exitTheater(); });
+  v.addEventListener('fullscreenchange', function () {
+    if (!document.fullscreenElement && !document.webkitFullscreenElement) window.exitTheater();
+  });
+
+  v.addEventListener('error', function () {
+    if (channels.length) failPlayback('Stream error');
+  });
+
+
+
+  document.getElementById('replay').onclick = function () {
+    setMsg('');
+    if (!v.src) { if (channels.length) play(current); return; }
+    if (v.paused) {
+      try { v.play(); } catch (e) {}
+    }
+    // Video yang sudah berjalan tidak memicu event "playing" lagi,
+    // jadi theater harus dibuka langsung agar satu tekan OK tetap masuk layar penuh.
+    enterFullscreen();
+  };
+  document.getElementById('prev').onclick = function () { window.changeChannel(-1); };
+  document.getElementById('next').onclick = function () { window.changeChannel(1); };
+  document.getElementById('settings').onclick = function () {
+    if (window.Android && Android.openSettings) Android.openSettings();
+    else setMsg('Settings tidak tersedia di browser ini');
+  };
+  document.getElementById('reload').onclick = function () { window.location.reload(); };
+  document.getElementById('iptvLoad').onclick = loadIptv;
+  document.getElementById('iptvClear').onclick = clearIptv;
+  document.getElementById('iptvUrl').onkeydown = function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); loadIptv(); }
+  };
+
+  render();
+  loadDefaultPlaylist();
+  focusPlay();
+
+  // Panel diagnostik: buka stb.html?diag=1
+  if (/[?&]diag=1/.test(location.search)) {
+    var diagEl = document.getElementById('diag');
+    diagEl.style.display = 'block';
+    setInterval(function () {
+      var buf = '-';
+      try {
+        if (v.buffered && v.buffered.length) {
+          buf = v.buffered.start(0).toFixed(1) + '-' + v.buffered.end(v.buffered.length - 1).toFixed(1);
+        }
+      } catch (e) { /* abaikan */ }
+      diagEl.textContent =
+        'hls    : ' + (window.Hls ? window.Hls.version : 'TIDAK ADA') +
+        '\nengine : ' + (hls ? 'hls.js' : 'native') +
+        '\ngambar : ' + v.videoWidth + 'x' + v.videoHeight +
+        '\nkotak  : ' + v.clientWidth + 'x' + v.clientHeight +
+        '\nwaktu  : ' + (v.currentTime || 0).toFixed(1) + ' siap:' + v.readyState +
+        '\nbuffer : ' + buf +
+        '\npesan  : ' + (msg.textContent || '-');
+    }, 1000);
+  }
+})();
+</script>
+</body>
+</html>
