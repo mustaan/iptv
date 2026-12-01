@@ -98,7 +98,7 @@
       </div>
 
       <div class="iptv">
-        <input id="iptvUrl" type="url" placeholder="URL IPTV — playlist .m3u atau stream .m3u8" autocomplete="off">
+        <input id="iptvUrl" type="url" placeholder="URL IPTV — playlist .m3u atau stream .m3u8" value="https://mustaan.github.io/iptv/ebetv-baru.m3u" autocomplete="off">
         <button type="button" id="iptvLoad">Muat &amp; Putar</button>
         <button type="button" id="iptvClear">Kembalikan</button>
         <details id="iptvAdvanced">
@@ -114,7 +114,7 @@
 <div id="diag"></div>
 <script>
 (function () {
-  var DEFAULT_PLAYLIST = 'https://raw.githubusercontent.com/mustaan/ebestore/refs/heads/main/ebetv-baru.m3u';
+  var DEFAULT_PLAYLIST = 'https://mustaan.github.io/iptv/ebetv-baru.m3u';
   var STB_KEY = 'stb-iptv-channels';
   var SRC_KEY = 'stb-iptv-source';
   var v = document.getElementById('v');
