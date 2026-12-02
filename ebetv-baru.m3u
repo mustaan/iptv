@@ -3,16 +3,8 @@
 #EXTVLCOPT:http-user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36
 http://op-flashcon-digdayahd-1.dens.tv/h/h15/index.m3u8
 
-#EXTM3U
-#EXT-X-VERSION:3
-#EXT-X-TARGETDURATION:8
-#EXT-X-MEDIA-SEQUENCE:2627434
-#EXTINF:8.000000,
-https://op-group1-swiftservehd-1.dens.tv/h/h217/index.m3u8
-#EXTINF:8.000000,
-https://op-group1-swiftservehd-1.dens.tv/h/h217/01.m3u8
-#EXTINF:8.000000,
-https://op-group1-swiftservehd-1.dens.tv/h/h217/02.m3u8
+#EXTINF:-1,SCTV HD http://id1.indostreamingtv.com/live/sctv/index.m3u8
+http://id1.indostreamingtv.com/live/sctv/index.m3u8
 
 #EXTINF:-1 tvg-logo="https://images.indihometv.com/logo_trans7_ver1.png" group-title="INDONESIA",Trans 7
 #EXTVLCOPT:http-user-agent=lgadrm.mpdplayer/v1;(Linux; Android 16; id; tfjGCdW)
