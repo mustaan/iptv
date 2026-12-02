@@ -3,8 +3,8 @@
 #EXTVLCOPT:http-user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36
 http://op-flashcon-digdayahd-1.dens.tv/h/h15/index.m3u8
 
-#EXTINF:-1,SCTV - LOCAL
-http://202.80.222.130/000001/2/ch15010918464887721048/index.m3u8?virtualDomain=000001.live_hls.zte.com
+#EXTINF:0 tvg-name="Sichuan International" tvg-language="Mandarin" tvg-country="CH" tvg-id="Sichuan International" tvg-logo="https://upload.wikimedia.org/wikipedia/zh/thumb/2/22/Sichuan_International_Studies_University_logo.jpg/200px-Sichuan_International_Studies_University_logo.jpg" group-title="Entertainment",Sichuan International (Entertainment) (CH) (Mandarin)
+http://ktv039.cdnak.ds.kylintv.net/nlds/kylin/sctv/as/live/sctv_4.m3u8
 
 #EXTINF:-1 tvg-logo="https://images.indihometv.com/logo_trans7_ver1.png" group-title="INDONESIA",Trans 7
 #EXTVLCOPT:http-user-agent=lgadrm.mpdplayer/v1;(Linux; Android 16; id; tfjGCdW)
