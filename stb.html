@@ -4,8 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <meta name="theme-color" content="#080b14">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <title>EBE TV - STB</title>
-<script src="hls-legacy.min.js"></script>
+<script src="hls-legacy.min.js?v=2"></script>
 <style>
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html, body { margin:0; padding:0; background:#080b14; color:#eaf7ff; font-family:sans-serif; }
@@ -19,15 +22,16 @@
   .side-title { font-size:16px; color:#00f0ff; letter-spacing:1px; margin-bottom:8px; font-weight:bold; }
   .list { flex:1; overflow:auto; display:flex; flex-direction:column; scrollbar-color:#00f0ff transparent; }
   button, a.btn { font:inherit; font-size:17px; padding:10px 14px; border:2px solid #00f0ff; border-radius:10px; background:rgba(0,240,255,.10); color:#dffaff; text-decoration:none; cursor:pointer; outline:none; }
-  button:focus, a.btn:focus { outline:4px solid #ff35d3; outline-offset:2px; background:rgba(0,240,255,.28); }
+  button:focus, a.btn:focus { outline:none; background:rgba(255,255,255,.12); }
   button:active { background:rgba(0,240,255,.4); }
   button.ch { display:flex; align-items:center; width:100%; margin-bottom:6px; padding:7px; border:2px solid rgba(0,240,255,.22); background:rgba(255,255,255,.04); text-align:left; min-height:62px; }
   button.ch.active { border-color:#42ffab; color:#42ffab; background:rgba(66,255,171,.12); box-shadow:0 0 14px rgba(66,255,171,.25); }
-  button.ch img.logo, .placeholder { width:82px; height:46px; flex:0 0 82px; object-fit:contain; border-radius:7px; background:#0a0f1c; }
-  .placeholder { display:grid; place-items:center; color:#ff35d3; font:700 20px sans-serif; }
+  button.ch:focus { background:rgba(0,240,255,.16); }
+
   .ch .name { flex:1; min-width:0; margin:0 10px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .ch .arrow { flex:0 0 auto; color:#42ffab; font-size:15px; }
+
   .message { padding:18px 10px; text-align:center; color:#91a3b4; font-size:16px; }
+
   .main { flex:1 1 auto; min-width:0; margin-left:14px; }
   /* Wadah video sengaja polos: tanpa border-radius dan tanpa overflow:hidden.
      Di Chrome Android / WebView lama, klip membulat pada wadah membuat
@@ -37,7 +41,6 @@
   .msg { position:absolute; left:0; right:0; bottom:0; padding:10px 14px; background:rgba(0,0,0,.72); color:#ff9bb5; font-size:17px; min-height:0; }
   .msg:empty { display:none; }
   .bar { display:flex; align-items:center; flex-wrap:wrap; margin:10px 0; }
-  .bar button { margin-right:8px; margin-bottom:6px; }
   .bar .now { flex:1 1 100%; font-size:19px; color:#42ffab; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   input { width:100%; font:inherit; font-size:18px; padding:11px 12px; border:2px solid rgba(0,240,255,.5); border-radius:10px; background:#0d1424; color:#fff; outline:none; }
   input:focus { border-color:#00f0ff; }
@@ -47,11 +50,14 @@
   .iptv details { flex:1 1 100%; color:#00f0ff; font-size:16px; }
   .iptv details input { margin-top:8px; }
   body.theater .wrap { padding:0; max-width:none; }
-  body.theater header, body.theater .sidebar, body.theater .bar, body.theater .iptv { display:none; }
+  body.theater header, body.theater .bar, body.theater .iptv { display:none; }
   body.theater .layout { display:block; }
   body.theater .main { margin:0; }
   body.theater .stage { border:0; border-radius:0; height:100vh; }
   body.theater video { width:100vw; height:100vh; max-height:none; object-fit:contain; }
+  /* Daftar saluran mengambang di atas video (layar tidak menciut). */
+  body.theater .sidebar { display:flex; position:fixed; left:0; top:0; bottom:0; width:340px; max-width:82vw; height:100vh; max-height:none; margin:0; padding:14px; z-index:65; background:rgba(8,11,20,.96); border:0; border-right:1px solid rgba(0,240,255,.35); border-radius:0; box-shadow:8px 0 24px rgba(0,0,0,.55); transform:translateX(-105%); transition:transform .25s ease; }
+  body.theater.showlist .sidebar { transform:translateX(0); }
 
   /* Layar sempit (HP/tablet kecil): pemutar di atas selebar layar,
      daftar saluran di bawah. Sebelumnya sidebar 320px membuat pemutar
@@ -66,6 +72,21 @@
     header { margin-bottom:6px; }
     .brand { font-size:24px; }
   }
+  /* Bar kontrol theater: Sebelumnya / Berikutnya / Kembali.
+     Tampil saat fullscreen, auto-hide 5 detik, muncul lagi saat tombol ditekan. */
+  .tbar { position:fixed; left:0; right:0; bottom:0; z-index:60; display:none; align-items:center; justify-content:center; gap:14px; padding:16px; background:linear-gradient(0deg, rgba(0,0,0,.85), rgba(0,0,0,.4) 75%, rgba(0,0,0,0)); }
+  body.theater .tbar { display:flex; }
+  body.theater .tbar.hide { display:none; }
+  .tbar button { font-size:20px; padding:14px 26px; min-width:170px; }
+  /* Iklan Ebestore: overlay gambar di atas siaran, muncul/hilang dengan animasi. */
+  #adOverlay { position:fixed; top:0; right:0; bottom:0; left:0; z-index:70; pointer-events:none; opacity:0; transform:scale(1.02); transition:opacity .45s ease, transform .45s ease; background-position:center center; background-size:100% 100%; background-repeat:no-repeat; }
+  #adOverlay.show { opacity:1; transform:scale(1); }
+  /* Saat iklan tampil, video menciut mengikuti area transparan gambar iklan.
+     Lubang transparan ads/ebestore-overlay.png (1672x941): x 306..1671, y 0..753
+     -> lebar 81.699%; tinggi 80.128% (selisih tinggi tertutup banner bawah). */
+  /* Video TIDAK di-transform saat iklan tampil. Transform/pengecilan video
+     membuat audio underrun di box lama. Iklan hanya ditempel di atas video. */
+  body.theater.adon #v { transform:none; }
   #diag { display:none; position:fixed; left:8px; top:8px; z-index:99; max-width:90%; padding:6px 8px; border-radius:6px; background:rgba(0,0,0,.78); color:#42ffab; font:600 12px/1.4 monospace; white-space:pre-line; }
 </style>
 </head>
@@ -80,6 +101,7 @@
     <aside class="sidebar">
       <div class="side-title">DAFTAR SALURAN</div>
       <div class="list" id="list"><div class="message">Mengambil playlist...</div></div>
+
     </aside>
 
     <section class="main">
@@ -88,17 +110,20 @@
         <div class="msg" id="msg"></div>
       </div>
 
+      <div class="tbar" id="tbar">
+        <button type="button" id="tPrev">&#9664; Sebelumnya</button>
+        <button type="button" id="tNext">Berikutnya &#9654;</button>
+        <button type="button" id="tBack">Kembali</button>
+      </div>
+
+      <div id="adOverlay"></div>
+
       <div class="bar">
-        <button type="button" id="replay">&#9654; Putar</button>
-        <button type="button" id="prev">&#9664; Sebelumnya</button>
-        <button type="button" id="next">Berikutnya &#9654;</button>
-        <button type="button" id="settings">&#9881; Settings</button>
-        <button type="button" id="reload">&#8635; Muat ulang</button>
         <span class="now" id="now">Belum ada saluran</span>
       </div>
 
       <div class="iptv">
-        <input id="iptvUrl" type="url" placeholder="URL IPTV — playlist .m3u atau stream .m3u8" value="https://mustaan.github.io/iptv/ebetv-baru.m3u" readonly autocomplete="off">
+        <input id="iptvUrl" type="url" placeholder="URL IPTV — playlist .m3u atau stream .m3u8" autocomplete="off">
         <button type="button" id="iptvLoad">Muat &amp; Putar</button>
         <button type="button" id="iptvClear">Kembalikan</button>
         <details id="iptvAdvanced">
@@ -114,7 +139,16 @@
 <div id="diag"></div>
 <script>
 (function () {
-  var DEFAULT_PLAYLIST = 'https://mustaan.github.io/iptv/ebetv-baru.m3u';
+  // Basa URL server. Saat halaman ini di-embed di dalam APK (protokol file://),
+  // semua permintaan ke server (playlist & proxy) memakai URL absolut.
+  // Di hosting maupun localhost tetap memakai path relatif seperti semula.
+  var BASE = (location.protocol === 'file:')
+    ? 'https://ebetv.sirka.web.id/playlist/'
+    : '';
+  // Playlist utama dihosting sendiri (satu folder dengan halaman ini);
+  // salinan GitHub hanya cadangan bila hosting gagal dijangkau.
+  var DEFAULT_PLAYLIST = BASE + 'ebetv-baru.m3u';
+  var FALLBACK_PLAYLIST = BASE + 'ebetv-baru.m3u';
   var STB_KEY = 'stb-iptv-channels';
   var SRC_KEY = 'stb-iptv-source';
   var v = document.getElementById('v');
@@ -131,8 +165,15 @@
   var nativeHls = v.canPlayType('application/vnd.apple.mpegurl') !== '';
   var customSourceUrl = '';
 
+  var listTimer = null;
+  var engine = 'native';
+  var nativeTimer = null;
+
   function setMsg(text) { msg.textContent = text ? '' + text : ''; }
   function stopWatch() { if (watchdog) { clearTimeout(watchdog); watchdog = null; } }
+  function stopNativeTimer() { if (nativeTimer) { clearTimeout(nativeTimer); nativeTimer = null; } }
+  function hlsSupported() { return !!(window.Hls && Hls.isSupported()); }
+
 
   function setInputFocus(value) {
     window.__iptvInputFocused = value;
@@ -147,9 +188,74 @@
     el.addEventListener('blur', function () { setInputFocus(false); });
   });
 
+  /* ---- Bar kontrol theater (Sebelumnya / Berikutnya / Kembali) ---- */
+  var tbar = document.getElementById('tbar');
+  var tbarTimer = null;
+
+  function showTbar() {
+    if (!tbar) return;
+    tbar.className = 'tbar';
+    if (tbarTimer) clearTimeout(tbarTimer);
+    tbarTimer = setTimeout(hideTbar, 5000);
+  }
+
+  function hideTbar() {
+    if (!tbar) return;
+    tbar.className = 'tbar hide';
+    if (tbarTimer) { clearTimeout(tbarTimer); tbarTimer = null; }
+  }
+
+  /* ---- Daftar saluran mengambang (overlay) saat remote ditekan di theater ---- */
+  var LIST_HIDE_MS = 8000;
+
+  function listVisible() {
+    return document.body.className.indexOf('showlist') >= 0;
+  }
+
+  function focusActiveChannel() {
+    var act = list.querySelector('button.ch.active') || list.getElementsByTagName('button')[0];
+    if (act) {
+      try {
+        act.focus();
+        try { act.scrollIntoView({ block: 'nearest' }); } catch (e2) { act.scrollIntoView(); }
+      } catch (e) {}
+    }
+  }
+
+  function showList(focusActive) {
+    if (document.body.className.indexOf('theater') < 0) return;
+    if (!listVisible()) document.body.className += ' showlist';
+    if (listTimer) clearTimeout(listTimer);
+    listTimer = setTimeout(hideList, LIST_HIDE_MS);
+    if (focusActive) focusActiveChannel();
+  }
+
+  function hideList() {
+    if (listVisible()) {
+      document.body.className = document.body.className.replace(/\s*showlist\b/, '');
+    }
+    if (listTimer) { clearTimeout(listTimer); listTimer = null; }
+    try {
+      // Jangan biarkan fokus tertinggal di daftar yang sudah disembunyikan.
+      if (document.body.className.indexOf('theater') >= 0 && list.contains(document.activeElement)) {
+        document.getElementById('tNext').focus();
+      }
+    } catch (e) {}
+  }
+
+  // Fokuskan tombol saluran yang sedang terpilih di daftar.
   function focusPlay() {
     try {
-      document.getElementById('replay').focus();
+      if (document.body.className.indexOf('theater') >= 0) {
+        if (listVisible()) {
+          focusActiveChannel();
+        } else {
+          var tb = document.getElementById('tNext');
+          if (tb) tb.focus();
+        }
+        return;
+      }
+      focusActiveChannel();
       window.scrollTo(0, 0);
     } catch (e) {}
   }
@@ -229,7 +335,7 @@
   }
 
   function proxyUrl(url, ua, ref) {
-    var out = 'stream-proxy.php?url=' + encodeURIComponent(url);
+    var out = BASE + 'stream-proxy.php?url=' + encodeURIComponent(url);
     if (ua) out += '&ua=' + encodeURIComponent(ua);
     if (ref) out += '&ref=' + encodeURIComponent(ref);
     return out;
@@ -286,10 +392,14 @@
 
   function loadDefaultPlaylist() {
     setMsg('Memuat playlist...');
-    fetchPlaylist(DEFAULT_PLAYLIST, '', '').then(function (text) {
+    var bust = '?v=' + Date.now();
+    fetchPlaylist(DEFAULT_PLAYLIST + bust, '', '').catch(function (e) {
+      return fetchPlaylist(FALLBACK_PLAYLIST + bust, '', '');
+    }).then(function (text) {
       applyPlaylist(text, DEFAULT_PLAYLIST, false);
     }).catch(function (e) {
       if (restoreIptv()) {
+        current = 0;
         render();
         play(0);
         setMsg('Playlist gagal — memakai saluran tersimpan');
@@ -352,23 +462,136 @@
   }
 
   function streamUrl(ch) {
-    if (!needProxy(ch)) return ch.u;
-    var url = 'stream-proxy.php?url=' + encodeURIComponent(ch.u);
+    var isHls = /\.m3u8(?:$|\?)/i.test(ch.u);
+    // Semua stream HLS (.m3u8) diproxy agar dapat dimuat dari localhost
+    // maupun hosting tanpa diblokir CORS oleh sumber eksternal.
+    if (!isHls && !needProxy(ch)) return ch.u;
+    var url = BASE + 'stream-proxy.php?url=' + encodeURIComponent(ch.u);
     if (ch.ua) url += '&ua=' + encodeURIComponent(ch.ua);
     if (ch.ref) url += '&ref=' + encodeURIComponent(ch.ref);
     return url;
   }
 
+  // Pemutar HLS native Amlogic bingung saat berpindah varian live.
+  // Kunci ke satu varian lewat proxy; hls.js tetap memakai daftar lengkap.
+  function nativeUrl(ch) {
+    var url = streamUrl(ch);
+    if (url.indexOf('stream-proxy.php') >= 0) url += '&single=1';
+    return url;
+  }
+
   function setTheaterState(on) {
+    if (!on) hideList();
     document.body.className = on ? 'theater' : '';
+    v.controls = !on;
     if (window.Android && Android.setTheater) {
       try { Android.setTheater(on); } catch (e) {}
     }
-    if (!on) focusPlay();
+    if (on) {
+      adEnterTheater();
+      showTbar();
+      try { document.getElementById('tNext').focus(); } catch (e) {}
+    } else {
+      adExitTheater();
+      hideTbar();
+      focusPlay();
+    }
   }
 
+  /* ---- Iklan Ebestore: iklan 1 (bingkai) dari hosting.
+          Iklan 2 (GIF) DIHAPUS karena decoding GIF membuat audio underrun
+          di box lama. Iklan 1 tampil 1 menit setiap 30 menit menonton.
+          Video tidak diperkecil saat iklan tampil (transform menyebabkan
+          audio underrun); iklan hanya ditempel di atas video. ---- */
+  var AD_INTERVAL_MS = 30 * 60 * 1000;
+  var AD_DURATION_MS = 60 * 1000;
+  // Versi harian agar Cloudflare tidak menyajikan gambar iklan lama.
+  var AD_CACHE = '?v=' + Math.floor(Date.now() / 86400000);
+  var AD1_URL = BASE + 'ads/ebestore-overlay.png' + AD_CACHE;
+  var AD1_FALLBACK = 'ads/ebestore-overlay.png';
+  var adOverlay = document.getElementById('adOverlay');
+  var adAccum = 0;
+  var adLastTick = 0;
+  var adVisible = false;
+  var adHideTimer = null;
+  var ad1Preloaded = false;
+  var ad1Fallback = false;
+
+  function preloadAd1() {
+    if (ad1Preloaded) return;
+    ad1Preloaded = true;
+    try {
+      var img = new Image();
+      img.onload = function () {
+        if (adOverlay) adOverlay.style.backgroundImage = 'url("' + AD1_URL + '")';
+      };
+      img.onerror = function () {
+        ad1Fallback = true;
+        try { if (adOverlay) adOverlay.style.backgroundImage = 'url("' + AD1_FALLBACK + '")'; } catch (e) {}
+      };
+      img.src = AD1_URL;
+    } catch (e) {
+      ad1Fallback = true;
+    }
+  }
+
+  function adEnterTheater() { adLastTick = Date.now(); }
+
+  function adStopAll() {
+    if (adHideTimer) { clearTimeout(adHideTimer); adHideTimer = null; }
+    adVisible = false;
+    adAccum = 0;
+    document.body.className = document.body.className.replace(/\s*adon\b/, '');
+    if (adOverlay) adOverlay.className = '';
+  }
+
+  function adExitTheater() {
+    adLastTick = 0;
+    adStopAll();
+  }
+
+  function adTick() {
+    if (!document.body.className || document.body.className.indexOf('theater') < 0) { adLastTick = 0; return; }
+    var now = Date.now();
+    if (!adLastTick) adLastTick = now;
+    // Selama iklan tampil, waktu tidak dihitung sebagai durasi menonton.
+    if (adVisible) { adLastTick = now; return; }
+    adAccum += now - adLastTick;
+    adLastTick = now;
+    if (adAccum >= AD_INTERVAL_MS) adShow();
+  }
+
+  function adShow() {
+    if (adVisible || !adOverlay) return;
+    adVisible = true;
+    adAccum = 0;
+    try { console.log('[AD] show'); } catch (e) {}
+    if (!ad1Preloaded) preloadAd1();
+    if (!adOverlay.style.backgroundImage) {
+      adOverlay.style.backgroundImage = 'url("' + (ad1Fallback ? AD1_FALLBACK : AD1_URL) + '")';
+    }
+    if (document.body.className.indexOf('adon') < 0) document.body.className += ' adon';
+    adOverlay.className = 'show';
+    hideTbar();
+    hideList();
+    if (adHideTimer) clearTimeout(adHideTimer);
+    adHideTimer = setTimeout(adHide1Done, AD_DURATION_MS);
+  }
+
+  function adHide1Done() {
+    if (!adVisible) return;
+    adVisible = false;
+    try { console.log('[AD] hide'); } catch (e) {}
+    document.body.className = document.body.className.replace(/\s*adon\b/, '');
+    if (adOverlay) adOverlay.className = '';
+    if (adHideTimer) { clearTimeout(adHideTimer); adHideTimer = null; }
+    if (document.body.className.indexOf('theater') >= 0) showTbar();
+    else adAccum = 0;
+  }
+  setInterval(adTick, 1000);
+
   function enterFullscreen() {
-    setTheaterState(true);
+    if (document.body.className.indexOf('theater') < 0) setTheaterState(true);
   }
 
   window.exitTheater = function () { setTheaterState(false); };
@@ -377,13 +600,19 @@
     var nodes = list.getElementsByTagName('button');
     for (var i = 0; i < nodes.length; i++) {
       var idx = parseInt(nodes[i].getAttribute('data-i'), 10);
-      nodes[i].className = (idx === current) ? 'ch active' : 'ch';
+      if (idx === current) {
+        nodes[i].className = 'ch active';
+        try { nodes[i].scrollIntoView({ block: 'nearest' }); } catch (e) {}
+      } else {
+        nodes[i].className = 'ch';
+      }
     }
   }
 
   function failPlayback(reason) {
     if (!channels.length) return;
     stopWatch();
+    stopNativeTimer();
     var shown = channels;
     if (!shown.length) return;
     var index = -1;
@@ -401,13 +630,206 @@
     watchdog = setTimeout(function () {
       // Autoplay tertahan bukan salah stream: jangan pindah saluran.
       if (token === activeToken && !started) {
-        setMsg('Tekan OK untuk memutar — panah ◀ ▶ ganti saluran');
-        focusPlay();
+        setMsg('Tekan OK untuk memutar saluran');
+        if (document.body.className.indexOf('theater') >= 0) {
+          showList(true);
+          showTbar();
+        } else {
+          focusPlay();
+        }
       }
     }, 10000);
   }
 
   var activeToken = 0;
+  var triedNative = 0; // token yang sudah pernah dicoba lewat pemutar native
+
+  /* ---- Autoplay: coba putar otomatis, termasuk fallback mode bisu ---- */
+  var autoplayMuted = false;
+  var autoplayTimer = null;
+  var userInteracted = false;
+
+  function unmuteVideo() {
+    autoplayMuted = false;
+    try {
+      if (v.muted) v.muted = false;
+      if (v.volume === 0) v.volume = 1;
+    } catch (e) {}
+  }
+
+  function autoPlay() {
+    // Bila fallback bisu sudah dipakai, langsung mulai dalam mode bisu agar
+    // tidak memicu penolakan autoplay berulang.
+    if (autoplayMuted) { try { v.muted = true; } catch (e) {} }
+    var p = null;
+    try { p = v.play(); } catch (e) { p = null; }
+    if (p && typeof p.then === 'function') {
+      // JANGAN unmute otomatis di sini. Browser dapat menjeda kembali video
+      // yang mulai dalam mode bisu bila suara dinyalakan tanpa gestur.
+      p.catch(function () {
+        // Autoplay bersuara diblokir: coba sekali lagi dalam mode bisu.
+        if (autoplayMuted) return;
+        autoplayMuted = true;
+        try { v.muted = true; } catch (e) {}
+        try {
+          var p2 = v.play();
+          if (p2 && typeof p2.catch === 'function') p2.catch(function () {});
+        } catch (e) {}
+      });
+      return;
+    }
+    // WebView lama tidak mengembalikan promise dari play(); cek hasilnya.
+    if (autoplayTimer) clearTimeout(autoplayTimer);
+    autoplayTimer = setTimeout(function () {
+      autoplayTimer = null;
+      if (v.paused && !autoplayMuted) {
+        autoplayMuted = true;
+        try { v.muted = true; } catch (e) {}
+        try { v.play(); } catch (e) {}
+      }
+    }, 400);
+  }
+
+  // Setiap interaksi pengguna (termasuk tombol remote) dipakai untuk
+  // membuka blokir autoplay / menyalakan suara.
+  function kickAutoplay() {
+    userInteracted = true;
+    if (v.muted) unmuteVideo();
+    if (!channels.length) return;
+    if (v.paused) autoPlay();
+  }
+
+  function startHls(src, token) {
+    if (!hlsSupported()) { failPlayback('Stream gagal'); return; }
+    engine = 'hls';
+    stopNativeTimer();
+    hlsRetry = 0;
+    if (hls) { hls.destroy(); hls = null; }
+    hls = new Hls({
+      enableWorker: true,
+      manifestLoadingTimeOut: 20000,
+      levelLoadingTimeOut: 20000,
+      fragLoadingTimeOut: 25000,
+      maxBufferLength: 15,
+      maxMaxBufferLength: 30,
+      maxBufferSize: 30 * 1000 * 1000,
+      liveSyncDurationCount: 3,
+      // Perkiraan bandwidth awal tinggi agar ABR langsung memilih 720p
+      // sejak detik pertama, tidak mulai dari 144p lalu naik perlahan.
+      abrEwmaDefaultEstimate: 4000000,
+      abrBandWidthUpFactor: 1,
+      abrMaxWithRealBitrate: true
+    });
+    hls.loadSource(src);
+    hls.attachMedia(v);
+    armWatchdog(token);
+    hls.on(Hls.Events.MANIFEST_PARSED, function () {
+      // Saluran HEVC (hvc1/hev1, mis. VTV via intechmedia) tidak dapat
+      // di-append MSE di WebView lama → bufferAppendingError. Bila codec
+      // diketahui sejak manifest dan tidak didukung, langsung pakai pemutar
+      // HLS native (decoder hardware box umumnya sanggup HEVC).
+      try {
+        var lv0 = hls.levels || [];
+        var codec = '';
+        for (var ci = 0; ci < lv0.length; ci++) {
+          var cc = (lv0[ci] && (lv0[ci].videoCodec || lv0[ci].codecs)) || '';
+          if (cc) { codec = cc; break; }
+        }
+        var mHevc = /hvc1|hev1|dvh1/i.exec(codec);
+        if (mHevc && !(window.MediaSource && MediaSource.isTypeSupported('video/mp4; codecs="' + mHevc[0] + '"'))) {
+          if (nativeHls && triedNative !== token) {
+            triedNative = token;
+            if (hls) { hls.destroy(); hls = null; }
+            var nurl = src.indexOf('stream-proxy.php') >= 0 ? src + '&single=1' : src;
+            startNative(nurl, src, token);
+            return;
+          }
+        }
+      } catch (e) {}
+      // Kualitas tidak lagi dibatasi 480p. Izinkan sampai 720p supaya
+      // gambar tajam/cerah (RCTI/MNCTV/GTV via rplus tersedia sampai 720p),
+      // namun tetap aman untuk STB lama dibanding 1080p/4K.
+      try {
+        var levels = hls.levels || [];
+        var best = 0, bestH = -1;
+        for (var i = 0; i < levels.length; i++) {
+          var h = levels[i] ? (levels[i].height || 0) : 0;
+          if (h > 720) continue;
+          if (h >= bestH) { bestH = h; best = i; }
+        }
+        if (levels.length) {
+          hls.autoLevelCapping = best;
+          // Paksa mulai dari varian terbaik (≤720p) agar tidak buram di awal.
+          // Di TV Box / jaringan WiFi lambat, ABR bisa langsung turun ke 144p
+          // bila estimasi bandwidth awal rendah.
+          try { hls.startLevel = best; } catch (e) {}
+          try { hls.currentLevel = best; } catch (e) {}
+        }
+      } catch (e) {}
+      autoPlay();
+    });
+    hls.on(Hls.Events.ERROR, function (_, data) {
+      if (token !== activeToken) return;
+      // Codec tidak kompatibel dengan MSE (HEVC di WebView lama): hls.js
+      // tidak akan pernah berhasil → coba pemutar HLS native satu kali.
+      if (data.type === Hls.ErrorTypes.MEDIA_ERROR &&
+          /bufferAppendingError|bufferIncompatibleCodecsError|manifestIncompatibleCodecsError/.test(data.details || '') &&
+          nativeHls && triedNative !== token) {
+        triedNative = token;
+        if (hls) { hls.destroy(); hls = null; }
+        setMsg('Codec tidak didukung, mencoba pemutar native...');
+        var nurl2 = src.indexOf('stream-proxy.php') >= 0 ? src + '&single=1' : src;
+        startNative(nurl2, src, token);
+        return;
+      }
+      if (!data.fatal) return;
+      if (data.type === Hls.ErrorTypes.NETWORK_ERROR && hlsRetry < 2) {
+        hlsRetry++;
+        setMsg('Mencoba menyambung kembali...');
+        hls.startLoad();
+      } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR && hlsRetry < 3) {
+        hlsRetry++;
+        hls.recoverMediaError();
+      } else {
+        if (hls) { hls.destroy(); hls = null; }
+        failPlayback('Stream gagal');
+      }
+    });
+  }
+
+  function startNative(src, fallbackSrc, token) {
+    engine = 'native';
+    stopNativeTimer();
+    v.src = src;
+    autoPlay();
+    armWatchdog(token);
+    // Native HLS di WebView lama bisa berhenti tanpa memicu error.
+    // Startup live bisa memakan 10-20 detik, jadi beri kelonggaran sebelum
+    // menyimpulkan gagal; setelah berjalan, pantau kemajuan waktunya.
+    var last = -1;
+    var stalls = 0;
+    var graceTicks = 8;
+    function tick() {
+      nativeTimer = null;
+      if (token !== activeToken || hls) return;
+      var t = v.currentTime || 0;
+      var advanced = (!v.paused && t > last + 0.05);
+      if (advanced) {
+        last = t;
+        stalls = 0;
+      } else {
+        stalls++;
+      }
+      var giveUp = (started && stalls >= 3) || (!started && graceTicks-- <= 0);
+      if (giveUp) {
+        if (hlsSupported()) startHls(fallbackSrc, token);
+        else setMsg('Stream tidak dapat diputar');
+        return;
+      }
+      nativeTimer = setTimeout(tick, 3000);
+    }
+    nativeTimer = setTimeout(tick, 3000);
+  }
 
   function play(i) {
     if (!channels.length) return;
@@ -417,51 +839,36 @@
     var token = activeToken;
     started = false;
     hlsRetry = 0;
+    triedNative = 0;
     stopWatch();
+    stopNativeTimer();
     if (hls) { hls.destroy(); hls = null; }
     now.textContent = '' + (current + 1) + '/' + channels.length + ' — ' + ch.n;
     setMsg('');
     var src = streamUrl(ch);
     var isHls = /\.m3u8(?:$|\?)/i.test(ch.u);
-    if (isHls && window.Hls && Hls.isSupported()) {
-      hls = new Hls({
-        enableWorker: true,
-        lowLatencyMode: false,
-        manifestLoadingTimeOut: 20000,
-        levelLoadingTimeOut: 20000,
-        fragLoadingTimeOut: 25000,
-        maxBufferLength: 20
-      });
-      hls.loadSource(src);
-      hls.attachMedia(v);
-      armWatchdog(token);
-      hls.on(Hls.Events.MANIFEST_PARSED, function () { try { v.play(); } catch (e) {} });
-      hls.on(Hls.Events.ERROR, function (_, data) {
-        if (!data.fatal || token !== activeToken) return;
-        if (data.type === Hls.ErrorTypes.NETWORK_ERROR && hlsRetry < 2) {
-          hlsRetry++;
-          setMsg('Mencoba menyambung kembali...');
-          hls.startLoad();
-        } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR && hlsRetry < 3) {
-          hlsRetry++;
-          hls.recoverMediaError();
-        } else {
-          if (hls) { hls.destroy(); hls = null; }
-          failPlayback('Stream gagal');
-        }
-      });
+    // Pemutar HLS native Android 5.1 di box ini berhenti di status PAUSE untuk
+    // siaran live (buffer tetap 0), jadi hls.js dipakai lebih dulu. Native
+    // hanya sebagai cadangan bila hls.js tidak tersedia (mis. Safari).
+    if (isHls && hlsSupported()) {
+      startHls(src, token);
+    } else if (isHls && nativeHls) {
+      startNative(nativeUrl(ch), src, token);
     } else {
+      engine = 'direct';
       v.src = src;
-      try { v.play(); } catch (e) {}
+      autoPlay();
       armWatchdog(token);
     }
     markActive();
+    focusPlay();
   }
 
   function render() {
     list.innerHTML = '';
     if (!channels.length) {
       list.innerHTML = '<div class="message">Belum ada saluran.</div>';
+      meta.textContent = '0 saluran';
       return;
     }
     var frag = document.createDocumentFragment();
@@ -471,33 +878,16 @@
       b.type = 'button';
       b.className = (i === current) ? 'ch active' : 'ch';
       b.setAttribute('data-i', '' + i);
-      var logo = document.createElement(ch.logo ? 'img' : 'span');
-      if (ch.logo) {
-        logo.className = 'logo';
-        logo.src = ch.logo;
-        logo.alt = '';
-        logo.loading = 'lazy';
-        logo.onerror = function () {
-          var ph = document.createElement('span');
-          ph.className = 'placeholder';
-          ph.textContent = (this.getAttribute('data-initial') || '?').toUpperCase();
-          this.parentNode.replaceChild(ph, this);
-        };
-        logo.setAttribute('data-initial', (ch.n.charAt(0) || '?'));
-      } else {
-        logo.className = 'placeholder';
-        logo.textContent = (ch.n.charAt(0) || '?').toUpperCase();
-      }
       var name = document.createElement('span');
       name.className = 'name';
       name.textContent = ch.n;
-      var arrow = document.createElement('span');
-      arrow.className = 'arrow';
-      arrow.textContent = '\u25B6';
-      b.appendChild(logo);
       b.appendChild(name);
-      b.appendChild(arrow);
-      (function (idx) { b.onclick = function () { play(idx); }; })(i);
+      (function (idx) {
+        b.onclick = function () { play(idx); hideList(); };
+        b.addEventListener('focus', function () {
+          if (listTimer) { clearTimeout(listTimer); listTimer = setTimeout(hideList, LIST_HIDE_MS); }
+        });
+      })(i);
       frag.appendChild(b);
     }
     list.appendChild(frag);
@@ -509,19 +899,48 @@
     play(current + delta);
   };
 
+  /* Panah kiri/kanan TIDAK lagi ganti saluran — WebView yang memindahkan
+     fokus antar tombol (daftar saluran, bar bawah, bar theater).
+     Di theater: satu tekan tombol remote memunculkan bar kontrol dan
+     daftar saluran mengambang; tekan berikutnya dipakai untuk navigasi. */
   document.addEventListener('keydown', function (e) {
     if (window.__iptvInputFocused) return;
-    var k = e.keyCode || e.which;
-    if (k === 39 || e.key === 'ArrowRight') { e.preventDefault(); window.changeChannel(1); }
-    else if (k === 37 || e.key === 'ArrowLeft') { e.preventDefault(); window.changeChannel(-1); }
+    if (!tbar || document.body.className.indexOf('theater') < 0) return;
+    if (adVisible || ad2Visible) return;
+    var tbarWasHidden = tbar.className.indexOf('hide') >= 0;
+    var listWasHidden = !listVisible();
+    showTbar();
+    showList(listWasHidden);
+    if (listWasHidden) e.preventDefault();
+    else if (tbarWasHidden) e.preventDefault();
   });
 
   v.addEventListener('playing', function () {
     started = true;
     stopWatch();
     setMsg('');
+    if (userInteracted) unmuteVideo();
     enterFullscreen();
+    // Preload iklan 1 setelah siaran stabil, jangan berebut saat startup.
+    setTimeout(preloadAd1, 30000);
   });
+
+  // Coba putar lagi begitu data video siap (mis. play() awal ditolak
+  // karena media belum siap), dan buka blokir autoplay pada interaksi pertama.
+  v.addEventListener('canplay', function () {
+    if (!started && v.paused) autoPlay();
+  });
+  document.addEventListener('click', kickAutoplay);
+  document.addEventListener('touchstart', kickAutoplay);
+  document.addEventListener('keydown', kickAutoplay);
+
+  // Jaring pengaman: bila video masih tertahan, ulangi otomatis. Ini penting
+  // untuk WebView lama yang tidak memberi promise pada play(), dan untuk
+  // memastikan siaran langsung aktif tanpa perlu menekan tombol.
+  setInterval(function () {
+    if (started || !channels.length) return;
+    if (v.paused) autoPlay();
+  }, 3000);
 
   v.addEventListener('webkitendfullscreen', function () { window.exitTheater(); });
   v.addEventListener('fullscreenchange', function () {
@@ -529,28 +948,21 @@
   });
 
   v.addEventListener('error', function () {
-    if (channels.length) failPlayback('Stream error');
+    if (!channels.length) return;
+    if (engine === 'native' && hlsSupported()) {
+      startHls(streamUrl(channels[current]), activeToken);
+      return;
+    }
+    failPlayback('Stream error');
   });
 
 
 
-  document.getElementById('replay').onclick = function () {
-    setMsg('');
-    if (!v.src) { if (channels.length) play(current); return; }
-    if (v.paused) {
-      try { v.play(); } catch (e) {}
-    }
-    // Video yang sudah berjalan tidak memicu event "playing" lagi,
-    // jadi theater harus dibuka langsung agar satu tekan OK tetap masuk layar penuh.
-    enterFullscreen();
-  };
-  document.getElementById('prev').onclick = function () { window.changeChannel(-1); };
-  document.getElementById('next').onclick = function () { window.changeChannel(1); };
-  document.getElementById('settings').onclick = function () {
-    if (window.Android && Android.openSettings) Android.openSettings();
-    else setMsg('Settings tidak tersedia di browser ini');
-  };
-  document.getElementById('reload').onclick = function () { window.location.reload(); };
+  document.getElementById('tPrev').onclick = function () { window.changeChannel(-1); };
+  document.getElementById('tNext').onclick = function () { window.changeChannel(1); };
+  document.getElementById('tBack').onclick = function () { window.exitTheater(); };
+  v.addEventListener('click', showTbar);
+  v.addEventListener('touchstart', showTbar);
   document.getElementById('iptvLoad').onclick = loadIptv;
   document.getElementById('iptvClear').onclick = clearIptv;
   document.getElementById('iptvUrl').onkeydown = function (e) {
@@ -558,14 +970,15 @@
   };
 
   render();
+  setTheaterState(true); // otomatis tampil fullscreen saat halaman dimuat
   loadDefaultPlaylist();
-  focusPlay();
 
   // Panel diagnostik: buka stb.html?diag=1
   if (/[?&]diag=1/.test(location.search)) {
     var diagEl = document.getElementById('diag');
     diagEl.style.display = 'block';
     setInterval(function () {
+      window.__hls = hls; // hook diagnostik (hanya saat mode diag)
       var buf = '-';
       try {
         if (v.buffered && v.buffered.length) {
@@ -573,8 +986,13 @@
         }
       } catch (e) { /* abaikan */ }
       diagEl.textContent =
-        'hls    : ' + (window.Hls ? window.Hls.version : 'TIDAK ADA') +
+        'saluran: ' + (channels[current] ? (current + 1) + '/' + channels.length + ' ' + channels[current].n : '-') +
+        '\nsumber : ' + (customSourceUrl || 'bawaan').slice(0, 60) +
+        '\nhls    : ' + (window.Hls ? window.Hls.version : 'TIDAK ADA') +
         '\nengine : ' + (hls ? 'hls.js' : 'native') +
+        '\nlevel  : ' + (hls ? (hls.currentLevel + '/' + ((hls.levels && hls.levels.length) || 0) + ' cap:' + hls.autoLevelCapping) : '-') +
+        '\nlevels : ' + (hls && hls.levels ? hls.levels.map(function (l) { return l.height || '?'; }).join(',') : '-') +
+        '\nbw     : ' + (hls ? Math.round((hls.bandwidthEstimate || 0) / 1000) + ' kbps, next:' + hls.nextAutoLevel : '-') +
         '\ngambar : ' + v.videoWidth + 'x' + v.videoHeight +
         '\nkotak  : ' + v.clientWidth + 'x' + v.clientHeight +
         '\nwaktu  : ' + (v.currentTime || 0).toFixed(1) + ' siap:' + v.readyState +
